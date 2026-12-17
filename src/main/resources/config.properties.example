@@ -1,0 +1,9 @@
+# config.properties в Git не коммитится.
+db.url=jdbc:mysql://localhost:3306/photostudio?useUnicode=true&characterEncoding=UTF-8
+db.user=photostudio_app
+db.password=ПримерПароля123
+
+# Бизнес-параметры
+booking.prepayment.percent=30
+booking.work.start=09:00
+booking.work.end=22:00
