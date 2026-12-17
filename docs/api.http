@@ -1,0 +1,45 @@
+### Список локаций
+GET http://localhost:8080/api/locations
+
+### Залы: вместимость от 10, сортировка по цене по убыванию
+GET http://localhost:8080/api/halls?minCapacity=10&sort=price&order=desc&page=1&size=5
+
+### Поиск по названию
+GET http://localhost:8080/api/halls?q=лофт
+
+### Зал по id
+GET http://localhost:8080/api/halls/1
+
+### Создать локацию
+POST http://localhost:8080/api/locations
+Content-Type: application/json
+
+{"name": "Студия «Тест»", "address": "ул. Тестовая, 1", "phone": "+7 900 123-45-67"}
+
+### Создать зал
+POST http://localhost:8080/api/halls
+Content-Type: application/json
+
+{"locationId": 1, "name": "Тестовый зал", "description": "Для проверки",
+  "areaSqm": 20, "capacity": 5, "pricePerHour": 999.50}
+
+### Обновить зал
+PUT http://localhost:8080/api/halls/6
+Content-Type: application/json
+
+{"locationId": 1, "name": "Тестовый зал 2", "areaSqm": 25, "capacity": 6, "pricePerHour": 1000, "active": true}
+
+### Удалить зал
+DELETE http://localhost:8080/api/halls/6
+
+### Ошибка валидации (пустое название, цена отрицательная)
+POST http://localhost:8080/api/halls
+Content-Type: application/json
+
+{"locationId": 1, "name": "", "areaSqm": 20, "capacity": 5, "pricePerHour": -5}
+
+### Не найден
+GET http://localhost:8080/api/halls/9999
+
+### Конфликт: удалить локацию, в которой есть залы
+DELETE http://localhost:8080/api/locations/1
