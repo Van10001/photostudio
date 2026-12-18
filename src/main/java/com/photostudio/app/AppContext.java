@@ -2,15 +2,24 @@ package com.photostudio.app;
 
 import com.photostudio.dao.HallDao;
 import com.photostudio.dao.LocationDao;
+import com.photostudio.dao.UserDao;
 import com.photostudio.dao.jdbc.ConnectionFactory;
 import com.photostudio.dao.jdbc.JdbcHallDao;
 import com.photostudio.dao.jdbc.JdbcLocationDao;
+import com.photostudio.dao.jdbc.JdbcUserDao;
+import com.photostudio.service.AuthService;
 import com.photostudio.service.HallService;
 import com.photostudio.service.LocationService;
+import com.photostudio.service.UserService;
+import com.photostudio.service.impl.AuthServiceImpl;
 import com.photostudio.service.impl.HallServiceImpl;
 import com.photostudio.service.impl.LocationServiceImpl;
+import com.photostudio.service.impl.UserServiceImpl;
+import com.photostudio.web.AccessFilter;
+import com.photostudio.web.servlet.AuthServlet;
 import com.photostudio.web.servlet.HallServlet;
 import com.photostudio.web.servlet.LocationServlet;
+import com.photostudio.web.servlet.UserServlet;
 import jakarta.servlet.Servlet;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletContextEvent;
@@ -36,13 +45,20 @@ public class AppContext implements ServletContextListener {
             // DAO
             LocationDao locationDao = new JdbcLocationDao(connectionFactory);
             HallDao hallDao = new JdbcHallDao(connectionFactory);
+            UserDao userDao = new JdbcUserDao(connectionFactory);
 
-            // Сервисы
+// Сервисы
             LocationService locationService = new LocationServiceImpl(locationDao);
             HallService hallService = new HallServiceImpl(hallDao, locationDao);
+            AuthService authService = new AuthServiceImpl(userDao);
+            UserService userService = new UserServiceImpl(userDao);
 
-            // Сервлеты
+// Фильтр доступа и сервлеты
             ServletContext context = event.getServletContext();
+            context.addFilter("accessFilter", new AccessFilter())
+                    .addMappingForUrlPatterns(null, false, "/api/*");
+            register(context, "auth", new AuthServlet(authService), "/api/auth/*");
+            register(context, "users", new UserServlet(userService), "/api/users/*");
             register(context, "locations", new LocationServlet(locationService), "/api/locations/*");
             register(context, "halls", new HallServlet(hallService), "/api/halls/*");
 

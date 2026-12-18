@@ -1,9 +1,6 @@
 package com.photostudio.web;
 
-import com.photostudio.exception.AppException;
-import com.photostudio.exception.ConflictException;
-import com.photostudio.exception.EntityNotFoundException;
-import com.photostudio.exception.ValidationException;
+import com.photostudio.exception.*;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
@@ -27,6 +24,10 @@ public final class ErrorHandler {
                     write(response, HttpServletResponse.SC_NOT_FOUND, "NOT_FOUND", n.getMessage());
             case ConflictException c ->
                     write(response, HttpServletResponse.SC_CONFLICT, "CONFLICT", c.getMessage());
+            case UnauthorizedException u ->
+                    write(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHORIZED", u.getMessage());
+            case ForbiddenException f ->
+                    write(response, HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN", f.getMessage());
             default -> {
                 LOG.log(Level.SEVERE, "Внутренняя ошибка приложения", e);
                 write(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
