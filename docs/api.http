@@ -118,3 +118,116 @@ POST http://localhost:8080/api/auth/register
 Content-Type: application/json
 
 {"email": "weak@mail.com", "fullName": "Слабый", "password": "12345678"}
+
+### 1. Вход клиентом
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{"email": "new.user@mail.com", "password": "Passw0rd1"}
+
+### 2. Календарь зала 1 (пока пустой)
+GET http://localhost:8080/api/halls/1/availability?from=2027-01-12&to=2027-01-18
+
+### 3. Оборудование локации 1 на 10:00–12:00
+GET http://localhost:8080/api/equipment/available?locationId=1&start=2027-01-12T10:00&end=2027-01-12T12:00
+
+### 4. Расчёт стоимости: зал 1, 2 часа, 2 прибора света, 1 софтбокс
+POST http://localhost:8080/api/bookings/quote
+Content-Type: application/json
+
+{"hallId": 1, "start": "2027-01-12T10:00", "end": "2027-01-12T12:00",
+  "items": [{"equipmentId": 1, "quantity": 2}, {"equipmentId": 2, "quantity": 1}]}
+
+### 5. Создать бронь
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{"hallId": 1, "start": "2027-01-12T10:00", "end": "2027-01-12T12:00",
+  "items": [{"equipmentId": 1, "quantity": 2}, {"equipmentId": 2, "quantity": 1}]}
+
+### 6. То же время ещё раз (409: зал занят)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{"hallId": 1, "start": "2027-01-12T10:00", "end": "2027-01-12T12:00"}
+
+### 7. Пересечение 11:00–13:00 (409)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{"hallId": 1, "start": "2027-01-12T11:00", "end": "2027-01-12T13:00"}
+
+### 8. Встык 12:00–14:00 (201)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{"hallId": 1, "start": "2027-01-12T12:00", "end": "2027-01-12T14:00"}
+
+### 9. Другой зал, света не хватает: занято 2 из 4, просим 3 (409)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{"hallId": 2, "start": "2027-01-12T10:00", "end": "2027-01-12T12:00",
+  "items": [{"equipmentId": 1, "quantity": 3}]}
+
+### 10. Те же условия, но 2 прибора (201)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{"hallId": 2, "start": "2027-01-12T10:00", "end": "2027-01-12T12:00",
+  "items": [{"equipmentId": 1, "quantity": 2}]}
+
+### 11. Остатки после броней: света должно остаться 0
+GET http://localhost:8080/api/equipment/available?locationId=1&start=2027-01-12T10:00&end=2027-01-12T12:00
+
+### 12. Календарь зала 1 (две занятых полосы)
+GET http://localhost:8080/api/halls/1/availability?from=2027-01-12&to=2027-01-18
+
+### 13. Просмотр своей брони
+GET http://localhost:8080/api/bookings/1
+
+### 14. Ошибки валидации: не кратно часу (400)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{"hallId": 3, "start": "2027-01-13T10:30", "end": "2027-01-13T12:00"}
+
+### 15. До открытия студии (400)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{"hallId": 3, "start": "2027-01-13T08:00", "end": "2027-01-13T10:00"}
+
+### 16. В прошлом (400)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{"hallId": 3, "start": "2020-01-13T10:00", "end": "2020-01-13T12:00"}
+
+### 17. Оборудование другой локации в зале 1 (400)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{"hallId": 1, "start": "2027-01-14T10:00", "end": "2027-01-14T12:00",
+  "items": [{"equipmentId": 5, "quantity": 1}]}
+
+### 18. Вход администратором и попытка бронировать (403)
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{"email": "admin@photostudio.local", "password": "Admin123!"}
+
+###
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{"hallId": 3, "start": "2027-01-13T10:00", "end": "2027-01-13T12:00"}
+
+### 19. Администратор видит чужую бронь (200)
+GET http://localhost:8080/api/bookings/1
+
+### 20. Администратор добавляет оборудование (201)
+POST http://localhost:8080/api/equipment
+Content-Type: application/json
+
+{"locationId": 1, "name": "Отражатель", "pricePerHour": 50, "totalQuantity": 5}
