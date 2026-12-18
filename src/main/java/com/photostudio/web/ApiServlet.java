@@ -9,6 +9,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -116,5 +119,44 @@ public abstract class ApiServlet extends HttpServlet {
 
     private static ValidationException invalidParam(String name) {
         return new ValidationException("Недопустимое значение параметра «" + name + "»");
+    }
+
+    /** Сегменты пути после имени сервлета: /1/availability → ["1", "availability"]. */
+    protected static String[] pathParts(HttpServletRequest request) {
+        String info = request.getPathInfo();
+        if (info == null || info.equals("/")) {
+            return new String[0];
+        }
+        return info.substring(1).split("/");
+    }
+
+    protected static long parseId(String text) {
+        try {
+            return Long.parseLong(text);
+        } catch (NumberFormatException e) {
+            throw new ValidationException("Некорректный идентификатор в адресе запроса");
+        }
+    }
+
+    protected static LocalDate dateParam(HttpServletRequest request, String name) {
+        String value = param(request, name);
+        try {
+            return value == null ? null : LocalDate.parse(value);
+        } catch (DateTimeParseException e) {
+            throw invalidParam(name);
+        }
+    }
+
+    protected static LocalDateTime dateTimeParam(HttpServletRequest request, String name) {
+        String value = param(request, name);
+        try {
+            return value == null ? null : LocalDateTime.parse(value);
+        } catch (DateTimeParseException e) {
+            throw invalidParam(name);
+        }
+    }
+
+    protected static void notFound(HttpServletResponse response) throws IOException {
+        ErrorHandler.write(response, HttpServletResponse.SC_NOT_FOUND, "NOT_FOUND", "Неизвестный адрес");
     }
 }

@@ -108,4 +108,20 @@ public final class Validator {
         }
         return value;
     }
+
+    public static BigDecimal requireNonNegativeMoney(BigDecimal value, String label) {
+        if (value == null) {
+            throw required(label);
+        }
+        if (value.signum() < 0) {
+            throw new ValidationException("Поле «" + label + "» не может быть отрицательным");
+        }
+        if (value.stripTrailingZeros().scale() > 2) {
+            throw new ValidationException("Поле «" + label + "»: не более двух знаков после запятой");
+        }
+        if (value.compareTo(MAX_MONEY) > 0) {
+            throw new ValidationException("Поле «" + label + "» слишком велико");
+        }
+        return value.setScale(2);
+    }
 }
