@@ -3,6 +3,7 @@ package com.photostudio.util;
 import com.photostudio.exception.ValidationException;
 
 import java.math.BigDecimal;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 public final class Validator {
@@ -80,5 +81,31 @@ public final class Validator {
 
     private static ValidationException required(String label) {
         return new ValidationException("Поле «" + label + "» обязательно для заполнения");
+    }
+
+    private static final Pattern EMAIL =
+            Pattern.compile("^[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}$");
+
+    public static String requireEmail(String value, String label) {
+        String email = requireText(value, label, 100).toLowerCase(Locale.ROOT);
+        if (!EMAIL.matcher(email).matches()) {
+            throw new ValidationException("Поле «" + label + "» должно быть корректным адресом почты");
+        }
+        return email;
+    }
+
+    public static String requirePassword(String value) {
+        if (value == null || value.isEmpty()) {
+            throw required("Пароль");
+        }
+        if (value.length() < 8 || value.length() > 100) {
+            throw new ValidationException("Пароль должен содержать от 8 до 100 символов");
+        }
+        boolean hasLetter = value.chars().anyMatch(Character::isLetter);
+        boolean hasDigit = value.chars().anyMatch(Character::isDigit);
+        if (!hasLetter || !hasDigit) {
+            throw new ValidationException("Пароль должен содержать хотя бы одну букву и одну цифру");
+        }
+        return value;
     }
 }
