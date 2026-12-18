@@ -11,13 +11,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.util.EnumSet;
 import java.util.Set;
 
 public class AccessFilter implements Filter {
 
     private static final Set<String> READ_METHODS = Set.of("GET", "HEAD", "OPTIONS");
     private static final Set<Role> ADMIN_ONLY = Set.of(Role.ADMIN);
-
+    private static final Set<Role> ANY_USER = EnumSet.allOf(Role.class);
     @Override
     public void doFilter(ServletRequest servletRequest, ServletResponse servletResponse, FilterChain chain)
             throws IOException, ServletException {
@@ -38,11 +39,14 @@ public class AccessFilter implements Filter {
 
     /** null означает, что адрес публичный или права проверяет сам сервлет. */
     private static Set<Role> requiredRoles(String path, String method) {
-        if (path.equals("/api/locations") || path.equals("/api/halls")) {
+        if (path.equals("/api/locations") || path.equals("/api/halls") || path.equals("/api/equipment")) {
             return READ_METHODS.contains(method) ? null : ADMIN_ONLY;
         }
         if (path.equals("/api/users")) {
             return ADMIN_ONLY;
+        }
+        if (path.equals("/api/bookings")) {
+            return ANY_USER;
         }
         return null;
     }

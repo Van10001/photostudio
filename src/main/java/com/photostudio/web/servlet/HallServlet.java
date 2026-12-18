@@ -4,6 +4,7 @@ import com.photostudio.dto.HallDto;
 import com.photostudio.dto.HallFilter;
 import com.photostudio.dto.HallSort;
 import com.photostudio.dto.SortOrder;
+import com.photostudio.service.BookingService;
 import com.photostudio.service.HallService;
 import com.photostudio.web.ApiServlet;
 import com.photostudio.web.JsonResponse;
@@ -15,15 +16,28 @@ import java.io.IOException;
 public class HallServlet extends ApiServlet {
 
     private final HallService hallService;
+    private final BookingService bookingService;
 
-    public HallServlet(HallService hallService) {
+    public HallServlet(HallService hallService, BookingService bookingService) {
         this.hallService = hallService;
+        this.bookingService = bookingService;
     }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        Long id = pathId(request);
-        Object body = (id == null) ? hallService.search(readFilter(request)) : hallService.get(id);
+        String[] parts = pathParts(request);
+        Object body;
+        if (parts.length == 0) {
+            body = hallService.search(readFilter(request));
+        } else if (parts.length == 1) {
+            body = hallService.get(parseId(parts[0]));
+        } else if (parts.length == 2 && parts[1].equals("availability")) {
+            body = bookingService.getAvailability(parseId(parts[0]),
+                    dateParam(request, "from"), dateParam(request, "to"));
+        } else {
+            notFound(response);
+            return;
+        }
         JsonResponse.write(response, HttpServletResponse.SC_OK, body);
     }
 

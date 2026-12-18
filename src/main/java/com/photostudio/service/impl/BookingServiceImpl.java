@@ -1,0 +1,215 @@
+package com.photostudio.service.impl;
+
+import com.photostudio.dao.BookingDao;
+import com.photostudio.dao.EquipmentDao;
+import com.photostudio.dao.HallDao;
+import com.photostudio.dto.AvailabilityDto;
+import com.photostudio.dto.BookingDto;
+import com.photostudio.dto.BookingItemDto;
+import com.photostudio.dto.BookingRequest;
+import com.photostudio.dto.ItemRequest;
+import com.photostudio.dto.QuoteDto;
+import com.photostudio.dto.UserDto;
+import com.photostudio.exception.BookingConflictException;
+import com.photostudio.exception.EntityNotFoundException;
+import com.photostudio.exception.ValidationException;
+import com.photostudio.model.Booking;
+import com.photostudio.model.BookingItem;
+import com.photostudio.model.BookingStatus;
+import com.photostudio.model.Equipment;
+import com.photostudio.model.Hall;
+import com.photostudio.model.Role;
+import com.photostudio.model.TimeSlot;
+import com.photostudio.service.BookingService;
+import com.photostudio.service.BookingSettings;
+import com.photostudio.util.Validator;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class BookingServiceImpl implements BookingService {
+
+    private static final int MAX_ITEM_QUANTITY = 100;
+    private static final int MAX_AVAILABILITY_DAYS = 62;
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+
+    private final BookingDao bookingDao;
+    private final HallDao hallDao;
+    private final EquipmentDao equipmentDao;
+    private final BookingSettings settings;
+
+    public BookingServiceImpl(BookingDao bookingDao, HallDao hallDao, EquipmentDao equipmentDao,
+                              BookingSettings settings) {
+        this.bookingDao = bookingDao;
+        this.hallDao = hallDao;
+        this.equipmentDao = equipmentDao;
+        this.settings = settings;
+    }
+
+    /** Результат проверки и расчёта: всё, что нужно для создания брони. */
+    private record Line(Equipment equipment, int quantity) {
+    }
+
+    private record Prepared(Hall hall, LocalDateTime start, LocalDateTime end, long hours, List<Line> lines,
+                            BigDecimal hallCost, BigDecimal equipmentCost, BigDecimal total,
+                            BigDecimal prepayment) {
+    }
+
+    @Override
+    public QuoteDto quote(BookingRequest request) {
+        Prepared p = prepare(request);
+        return new QuoteDto(p.hours(), p.hallCost(), p.equipmentCost(), p.total(), p.prepayment(),
+                settings.prepaymentPercent());
+    }
+
+    @Override
+    public BookingDto create(UserDto actor, BookingRequest request) {
+        Prepared p = prepare(request);
+        Booking booking = new Booking(null, actor.id(), p.hall().id(), p.start(), p.end(),
+                BookingStatus.PENDING_PAYMENT, p.total(), p.prepayment(), null);
+        List<BookingItem> items = p.lines().stream()
+                .map(line -> new BookingItem(line.equipment().id(), line.quantity()))
+                .toList();
+        Booking saved = bookingDao.create(booking, items);
+        return toDto(saved, p.hall().name());
+    }
+
+    @Override
+    public BookingDto get(long id, UserDto actor) {
+        Booking booking = bookingDao.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Бронь", id));
+        // Клиент видит только свои брони; чужая выглядит как несуществующая
+        if (actor.role() == Role.CLIENT && booking.userId() != actor.id()) {
+            throw new EntityNotFoundException("Бронь", id);
+        }
+        String hallName = hallDao.findById(booking.hallId()).map(Hall::name).orElse("—");
+        return toDto(booking, hallName);
+    }
+
+    @Override
+    public AvailabilityDto getAvailability(long hallId, LocalDate from, LocalDate to) {
+        hallDao.findById(hallId).orElseThrow(() -> new EntityNotFoundException("Зал", hallId));
+        if (from == null || to == null) {
+            throw new ValidationException("Укажите параметры from и to в формате ГГГГ-ММ-ДД");
+        }
+        if (to.isBefore(from)) {
+            throw new ValidationException("Дата to не может быть раньше from");
+        }
+        if (ChronoUnit.DAYS.between(from, to) > MAX_AVAILABILITY_DAYS) {
+            throw new ValidationException("Период не может быть длиннее " + MAX_AVAILABILITY_DAYS + " дней");
+        }
+        List<TimeSlot> busy = bookingDao.findBusySlots(hallId, from.atStartOfDay(), to.plusDays(1).atStartOfDay());
+        return new AvailabilityDto(settings.workStart().toString(), settings.workEnd().toString(), busy);
+    }
+
+    private Prepared prepare(BookingRequest request) {
+        long hallId = Validator.requireId(request.hallId(), "Зал");
+        Hall hall = hallDao.findById(hallId).orElseThrow(() -> new EntityNotFoundException("Зал", hallId));
+        if (!hall.active()) {
+            throw new ValidationException("Этот зал временно недоступен для бронирования");
+        }
+
+        LocalDateTime start = request.start();
+        LocalDateTime end = request.end();
+        validateInterval(start, end);
+
+        if (bookingDao.existsOverlap(hallId, start, end)) {
+            throw new BookingConflictException("Зал уже занят в выбранное время");
+        }
+        List<Line> lines = resolveEquipment(request.items(), hall, start, end);
+
+        long hours = Duration.between(start, end).toHours();
+        BigDecimal hoursValue = BigDecimal.valueOf(hours);
+        BigDecimal hallCost = hall.pricePerHour().multiply(hoursValue);
+        BigDecimal equipmentCost = lines.stream()
+                .map(line -> line.equipment().pricePerHour()
+                        .multiply(BigDecimal.valueOf(line.quantity()))
+                        .multiply(hoursValue))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal total = hallCost.add(equipmentCost);
+        BigDecimal prepayment = total.multiply(BigDecimal.valueOf(settings.prepaymentPercent()))
+                .divide(HUNDRED, 2, RoundingMode.HALF_UP);
+        return new Prepared(hall, start, end, hours, lines, hallCost, equipmentCost, total, prepayment);
+    }
+
+    private void validateInterval(LocalDateTime start, LocalDateTime end) {
+        if (start == null || end == null) {
+            throw new ValidationException("Укажите время начала и окончания брони");
+        }
+        if (!isWholeHour(start) || !isWholeHour(end)) {
+            throw new ValidationException("Время брони должно быть кратно часу, например 10:00–12:00");
+        }
+        if (!end.isAfter(start)) {
+            throw new ValidationException("Время окончания должно быть позже начала");
+        }
+        if (!start.toLocalDate().equals(end.toLocalDate())) {
+            throw new ValidationException("Бронь должна начинаться и заканчиваться в один день");
+        }
+        if (start.toLocalTime().isBefore(settings.workStart()) || end.toLocalTime().isAfter(settings.workEnd())) {
+            throw new ValidationException("Студия работает с " + settings.workStart()
+                    + " до " + settings.workEnd());
+        }
+        if (!start.isAfter(LocalDateTime.now())) {
+            throw new ValidationException("Нельзя бронировать время в прошлом");
+        }
+    }
+
+    private static boolean isWholeHour(LocalDateTime time) {
+        LocalTime t = time.toLocalTime();
+        return t.getMinute() == 0 && t.getSecond() == 0 && t.getNano() == 0;
+    }
+
+    private List<Line> resolveEquipment(List<ItemRequest> items, Hall hall, LocalDateTime start, LocalDateTime end) {
+        if (items == null || items.isEmpty()) {
+            return List.of();
+        }
+        // Повторы одного оборудования в запросе складываются
+        Map<Long, Integer> requested = new LinkedHashMap<>();
+        for (ItemRequest item : items) {
+            if (item == null) {
+                throw new ValidationException("Некорректный элемент списка оборудования");
+            }
+            long equipmentId = Validator.requireId(item.equipmentId(), "Оборудование");
+            int quantity = Validator.requireInRange(item.quantity(), "Количество оборудования",
+                    1, MAX_ITEM_QUANTITY);
+            requested.merge(equipmentId, quantity, Integer::sum);
+        }
+
+        List<Line> lines = new ArrayList<>();
+        for (Map.Entry<Long, Integer> entry : requested.entrySet()) {
+            Equipment equipment = equipmentDao.findById(entry.getKey())
+                    .orElseThrow(() -> new ValidationException(
+                            "Оборудование с id=" + entry.getKey() + " не найдено"));
+            if (!equipment.active() || equipment.locationId() != hall.locationId()) {
+                throw new ValidationException("Оборудование «" + equipment.name()
+                        + "» недоступно в выбранном зале");
+            }
+            int free = equipment.totalQuantity() - equipmentDao.countReserved(equipment.id(), start, end);
+            if (entry.getValue() > free) {
+                throw new BookingConflictException("Оборудования «" + equipment.name()
+                        + "» на это время доступно только " + Math.max(free, 0) + " шт.");
+            }
+            lines.add(new Line(equipment, entry.getValue()));
+        }
+        return lines;
+    }
+
+    private BookingDto toDto(Booking booking, String hallName) {
+        List<BookingItemDto> items = bookingDao.findItems(booking.id()).stream()
+                .map(item -> new BookingItemDto(item.equipmentId(), item.equipmentName(),
+                        item.pricePerHour(), item.quantity()))
+                .toList();
+        return new BookingDto(booking.id(), booking.userId(), booking.hallId(), hallName,
+                booking.startTime(), booking.endTime(), booking.status(), booking.totalPrice(),
+                booking.prepaymentAmount(), booking.createdAt(), items);
+    }
+}
