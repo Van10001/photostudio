@@ -38,4 +38,9 @@ public enum BookingStatus {
     public boolean blocksSchedule() {
         return this == PENDING_PAYMENT || this == CONFIRMED;
     }
+
+    /** Входит ли бронь в выручку и статистику: подтверждённые и завершённые. */
+    public boolean countsAsRevenue() {
+        return this == CONFIRMED || this == COMPLETED;
+    }
 }
