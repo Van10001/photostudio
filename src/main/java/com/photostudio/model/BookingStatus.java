@@ -6,7 +6,10 @@ import java.util.Map;
 import java.util.Set;
 
 public enum BookingStatus {
-    PENDING_PAYMENT, CONFIRMED, COMPLETED, CANCELLED;
+    PENDING_PAYMENT("Ожидает оплаты"),
+    CONFIRMED("Подтверждена"),
+    COMPLETED("Завершена"),
+    CANCELLED("Отменена");
 
     private static final Map<BookingStatus, Set<BookingStatus>> TRANSITIONS = new EnumMap<>(BookingStatus.class);
 
@@ -15,6 +18,16 @@ public enum BookingStatus {
         TRANSITIONS.put(CONFIRMED, EnumSet.of(COMPLETED, CANCELLED));
         TRANSITIONS.put(COMPLETED, EnumSet.noneOf(BookingStatus.class));
         TRANSITIONS.put(CANCELLED, EnumSet.noneOf(BookingStatus.class));
+    }
+
+    private final String label;
+
+    BookingStatus(String label) {
+        this.label = label;
+    }
+
+    public String label() {
+        return label;
     }
 
     public boolean canTransitionTo(BookingStatus next) {
