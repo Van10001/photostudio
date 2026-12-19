@@ -13,6 +13,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import com.photostudio.dao.jdbc.SqlFragments.Where;
+import static com.photostudio.dao.jdbc.SqlFragments.bind;
+import static com.photostudio.dao.jdbc.SqlFragments.escapeLike;
+
+
 public class JdbcHallDao implements HallDao {
 
     private static final String COLUMNS =
@@ -134,10 +139,7 @@ public class JdbcHallDao implements HallDao {
         }
     }
 
-    private record Where(String sql, List<Object> params) {
-    }
-
-    private static Where buildWhere(HallFilter filter) {
+    private static SqlFragments.Where buildWhere(HallFilter filter) {
         List<String> conditions = new ArrayList<>();
         List<Object> params = new ArrayList<>();
 
@@ -164,20 +166,6 @@ public class JdbcHallDao implements HallDao {
         }
         String sql = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
         return new Where(sql, params);
-    }
-
-    /** Экранирует спецсимволы LIKE, чтобы «%» и «_» в запросе искались как обычные символы. */
-    private static String escapeLike(String text) {
-        return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-    }
-
-    /** Проставляет параметры по порядку, возвращает индекс следующего свободного параметра. */
-    private static int bind(PreparedStatement statement, List<Object> params) throws SQLException {
-        int index = 1;
-        for (Object param : params) {
-            statement.setObject(index++, param);
-        }
-        return index;
     }
 
     private Hall map(ResultSet rs) throws SQLException {
