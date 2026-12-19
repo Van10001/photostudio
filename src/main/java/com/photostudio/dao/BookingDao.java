@@ -37,4 +37,6 @@ public interface BookingDao {
      * Возвращает false (и ничего не записывает), если бронь уже не в статусе PENDING_PAYMENT.
      */
     boolean confirmWithPayment(long bookingId, BigDecimal amount);
+
+    Optional<BookingRow> findRowById(long id);
 }

@@ -1,13 +1,6 @@
 package com.photostudio.service;
 
-import com.photostudio.dto.AvailabilityDto;
-import com.photostudio.dto.BookingDto;
-import com.photostudio.dto.BookingFilter;
-import com.photostudio.dto.BookingRequest;
-import com.photostudio.dto.BookingSummaryDto;
-import com.photostudio.dto.PageResult;
-import com.photostudio.dto.QuoteDto;
-import com.photostudio.dto.UserDto;
+import com.photostudio.dto.*;
 
 import java.time.LocalDate;
 
@@ -32,4 +25,7 @@ public interface BookingService {
 
     /** Все брони, для персонала. */
     PageResult<BookingSummaryDto> searchAll(BookingFilter filter);
+
+    /** Чек брони в виде таблицы (для вывода в CSV). Доступен владельцу и персоналу. */
+    ReportTable receipt(long id, UserDto actor);
 }

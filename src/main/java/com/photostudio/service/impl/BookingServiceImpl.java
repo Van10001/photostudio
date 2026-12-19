@@ -14,6 +14,7 @@ import com.photostudio.dto.ItemRequest;
 import com.photostudio.dto.PageResult;
 import com.photostudio.dto.PaymentDto;
 import com.photostudio.dto.QuoteDto;
+import com.photostudio.dto.ReportTable;
 import com.photostudio.dto.UserDto;
 import com.photostudio.exception.BookingConflictException;
 import com.photostudio.exception.ConflictException;
@@ -22,10 +23,12 @@ import com.photostudio.exception.InvalidStatusTransitionException;
 import com.photostudio.exception.ValidationException;
 import com.photostudio.model.Booking;
 import com.photostudio.model.BookingItem;
+import com.photostudio.model.BookingItemDetail;
 import com.photostudio.model.BookingRow;
 import com.photostudio.model.BookingStatus;
 import com.photostudio.model.Equipment;
 import com.photostudio.model.Hall;
+import com.photostudio.model.Payment;
 import com.photostudio.model.Role;
 import com.photostudio.model.TimeSlot;
 import com.photostudio.service.BookingService;
@@ -38,6 +41,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -55,6 +59,7 @@ public class BookingServiceImpl implements BookingService {
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     private static final BigDecimal MIN_PAYMENT = new BigDecimal("0.01");
     private static final String STATUS_CHANGED = "Статус брони уже изменился, обновите страницу";
+    private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
 
     private final BookingDao bookingDao;
     private final HallDao hallDao;
@@ -166,6 +171,47 @@ public class BookingServiceImpl implements BookingService {
         return search(filter);
     }
 
+    @Override
+    public ReportTable receipt(long id, UserDto actor) {
+        BookingRow bookingRow = bookingDao.findRowById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Бронь", id));
+        Booking booking = bookingRow.booking();
+        checkVisible(booking, actor);
+        Hall hall = hallDao.findById(booking.hallId())
+                .orElseThrow(() -> new EntityNotFoundException("Зал", booking.hallId()));
+
+        long hours = Duration.between(booking.startTime(), booking.endTime()).toHours();
+        List<List<Object>> rows = new ArrayList<>();
+        rows.add(receiptLine("Аренда зала «" + bookingRow.hallName() + "»", 1, hall.pricePerHour(), hours));
+        for (BookingItemDetail item : bookingDao.findItems(id)) {
+            rows.add(receiptLine(item.equipmentName(), item.quantity(), item.pricePerHour(), hours));
+        }
+        BigDecimal paid = paymentDao.findByBookingId(id).stream()
+                .map(Payment::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal balance = booking.totalPrice().subtract(paid).max(BigDecimal.ZERO);
+        rows.add(ReportTable.row("Итого", "", "", "", booking.totalPrice()));
+        rows.add(ReportTable.row("Предоплата по условиям брони", "", "", "", booking.prepaymentAmount()));
+        rows.add(ReportTable.row("Оплачено", "", "", "", paid));
+        rows.add(ReportTable.row("Остаток к оплате в студии", "", "", "", balance));
+
+        List<List<Object>> preamble = List.of(
+                ReportTable.row("Клиент", bookingRow.clientName()),
+                ReportTable.row("Email", bookingRow.clientEmail()),
+                ReportTable.row("Зал", bookingRow.hallName()),
+                ReportTable.row("Начало", DATE_TIME.format(booking.startTime())),
+                ReportTable.row("Окончание", DATE_TIME.format(booking.endTime())),
+                ReportTable.row("Статус", booking.status().label()));
+        return new ReportTable("receipt-" + id + ".csv", "Чек бронирования № " + id, preamble,
+                List.of("Позиция", "Количество", "Цена за час", "Часы", "Сумма"), rows);
+    }
+
+    private static List<Object> receiptLine(String name, int quantity, BigDecimal pricePerHour, long hours) {
+        BigDecimal sum = pricePerHour.multiply(BigDecimal.valueOf((long) quantity * hours))
+                .setScale(2, RoundingMode.HALF_UP);
+        return ReportTable.row(name, quantity, pricePerHour, hours, sum);
+    }
+
     private PageResult<BookingSummaryDto> search(BookingFilter filter) {
         validateFilter(filter);
         List<BookingSummaryDto> items = bookingDao.search(filter).stream()
@@ -190,10 +236,14 @@ public class BookingServiceImpl implements BookingService {
     private Booking loadVisible(long id, UserDto actor) {
         Booking booking = bookingDao.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Бронь", id));
-        if (actor.role() == Role.CLIENT && booking.userId() != actor.id()) {
-            throw new EntityNotFoundException("Бронь", id);
-        }
+        checkVisible(booking, actor);
         return booking;
+    }
+
+    private static void checkVisible(Booking booking, UserDto actor) {
+        if (actor.role() == Role.CLIENT && booking.userId() != actor.id()) {
+            throw new EntityNotFoundException("Бронь", booking.id());
+        }
     }
 
     private static void requireTransition(Booking booking, BookingStatus next) {

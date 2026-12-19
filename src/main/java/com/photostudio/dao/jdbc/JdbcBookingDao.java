@@ -307,4 +307,22 @@ public class JdbcBookingDao implements BookingDao {
                 BookingStatus.valueOf(rs.getString("status")), rs.getBigDecimal("total_price"),
                 rs.getBigDecimal("prepayment_amount"), rs.getObject("created_at", LocalDateTime.class));
     }
+
+    @Override
+    public Optional<BookingRow> findRowById(long id) {
+        String sql = "SELECT " + SEARCH_COLUMNS + SEARCH_FROM + " WHERE b.id = ?";
+        try (Connection connection = connectionFactory.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, id);
+            try (ResultSet rs = statement.executeQuery()) {
+                if (!rs.next()) {
+                    return Optional.empty();
+                }
+                return Optional.of(new BookingRow(map(rs), rs.getString("hall_name"),
+                        rs.getString("client_name"), rs.getString("client_email")));
+            }
+        } catch (SQLException e) {
+            throw SqlErrors.translate("Не удалось получить бронь", e);
+        }
+    }
 }

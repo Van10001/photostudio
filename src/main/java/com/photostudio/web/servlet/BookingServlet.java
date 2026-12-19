@@ -10,6 +10,7 @@ import com.photostudio.model.BookingStatus;
 import com.photostudio.model.Role;
 import com.photostudio.service.BookingService;
 import com.photostudio.web.ApiServlet;
+import com.photostudio.web.CsvResponse;
 import com.photostudio.web.JsonResponse;
 import com.photostudio.web.Sessions;
 import jakarta.servlet.http.HttpServletRequest;
@@ -60,6 +61,10 @@ public class BookingServlet extends ApiServlet {
         } else if (parts.length == 1) {
             UserDto user = Sessions.requireUser(request);
             body = bookingService.get(parseId(parts[0]), user);
+        } else if (parts.length == 2 && parts[1].equals("receipt")) {
+            UserDto user = Sessions.requireUser(request);
+            CsvResponse.write(response, bookingService.receipt(parseId(parts[0]), user));
+            return;
         } else {
             notFound(response);
             return;
