@@ -40,7 +40,11 @@ import com.photostudio.dao.PaymentDao;
 import com.photostudio.dao.jdbc.JdbcPaymentDao;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-
+import com.photostudio.dao.ReportDao;
+import com.photostudio.dao.jdbc.JdbcReportDao;
+import com.photostudio.service.ReportService;
+import com.photostudio.service.impl.ReportServiceImpl;
+import com.photostudio.web.servlet.ReportServlet;
 @WebListener
 public class AppContext implements ServletContextListener {
 
@@ -63,6 +67,7 @@ public class AppContext implements ServletContextListener {
             EquipmentDao equipmentDao = new JdbcEquipmentDao(connectionFactory);
             BookingDao bookingDao = new JdbcBookingDao(connectionFactory);
             PaymentDao paymentDao = new JdbcPaymentDao(connectionFactory);
+            ReportDao reportDao = new JdbcReportDao(connectionFactory);
 
             // Сервисы
             LocationService locationService = new LocationServiceImpl(locationDao);
@@ -71,6 +76,7 @@ public class AppContext implements ServletContextListener {
             UserService userService = new UserServiceImpl(userDao);
             EquipmentService equipmentService = new EquipmentServiceImpl(equipmentDao, locationDao);
             BookingService bookingService = new BookingServiceImpl(bookingDao, hallDao, equipmentDao, paymentDao, settings);
+            ReportService reportService = new ReportServiceImpl(reportDao, settings);
 
             // Фильтр доступа и сервлеты
             ServletContext context = event.getServletContext();
@@ -82,6 +88,7 @@ public class AppContext implements ServletContextListener {
             register(context, "halls", new HallServlet(hallService, bookingService), "/api/halls/*");
             register(context, "equipment", new EquipmentServlet(equipmentService), "/api/equipment/*");
             register(context, "bookings", new BookingServlet(bookingService), "/api/bookings/*");
+            register(context, "reports", new ReportServlet(reportService), "/api/reports/*");
 
             LOG.info("Приложение фотостудии запущено");
         } catch (RuntimeException e) {

@@ -18,7 +18,9 @@ public class AccessFilter implements Filter {
 
     private static final Set<String> READ_METHODS = Set.of("GET", "HEAD", "OPTIONS");
     private static final Set<Role> ADMIN_ONLY = Set.of(Role.ADMIN);
+    private static final Set<Role> STAFF = Set.of(Role.MANAGER, Role.ADMIN);
     private static final Set<Role> ANY_USER = EnumSet.allOf(Role.class);
+
     @Override
     public void doFilter(ServletRequest servletRequest, ServletResponse servletResponse, FilterChain chain)
             throws IOException, ServletException {
@@ -44,6 +46,9 @@ public class AccessFilter implements Filter {
         }
         if (path.equals("/api/users")) {
             return ADMIN_ONLY;
+        }
+        if (path.equals("/api/reports")) {
+            return STAFF;
         }
         if (path.equals("/api/bookings")) {
             return ANY_USER;
