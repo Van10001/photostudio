@@ -36,7 +36,8 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
 import jakarta.servlet.annotation.WebListener;
-
+import com.photostudio.dao.PaymentDao;
+import com.photostudio.dao.jdbc.JdbcPaymentDao;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -61,6 +62,7 @@ public class AppContext implements ServletContextListener {
             UserDao userDao = new JdbcUserDao(connectionFactory);
             EquipmentDao equipmentDao = new JdbcEquipmentDao(connectionFactory);
             BookingDao bookingDao = new JdbcBookingDao(connectionFactory);
+            PaymentDao paymentDao = new JdbcPaymentDao(connectionFactory);
 
             // Сервисы
             LocationService locationService = new LocationServiceImpl(locationDao);
@@ -68,7 +70,7 @@ public class AppContext implements ServletContextListener {
             AuthService authService = new AuthServiceImpl(userDao);
             UserService userService = new UserServiceImpl(userDao);
             EquipmentService equipmentService = new EquipmentServiceImpl(equipmentDao, locationDao);
-            BookingService bookingService = new BookingServiceImpl(bookingDao, hallDao, equipmentDao, settings);
+            BookingService bookingService = new BookingServiceImpl(bookingDao, hallDao, equipmentDao, paymentDao, settings);
 
             // Фильтр доступа и сервлеты
             ServletContext context = event.getServletContext();

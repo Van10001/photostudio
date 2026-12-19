@@ -1,8 +1,12 @@
 package com.photostudio.web.servlet;
 
 import com.photostudio.dto.BookingDto;
+import com.photostudio.dto.BookingFilter;
 import com.photostudio.dto.BookingRequest;
+import com.photostudio.dto.BookingSort;
+import com.photostudio.dto.SortOrder;
 import com.photostudio.dto.UserDto;
+import com.photostudio.model.BookingStatus;
 import com.photostudio.model.Role;
 import com.photostudio.service.BookingService;
 import com.photostudio.web.ApiServlet;
@@ -17,6 +21,7 @@ import java.util.Set;
 public class BookingServlet extends ApiServlet {
 
     private static final Set<Role> CLIENT_ONLY = Set.of(Role.CLIENT);
+    private static final Set<Role> STAFF = Set.of(Role.MANAGER, Role.ADMIN);
 
     private final BookingService bookingService;
 
@@ -35,6 +40,8 @@ public class BookingServlet extends ApiServlet {
             Sessions.requireRole(request, CLIENT_ONLY);
             JsonResponse.write(response, HttpServletResponse.SC_OK,
                     bookingService.quote(JsonResponse.read(request, BookingRequest.class)));
+        } else if (parts.length == 2) {
+            changeStatus(request, response, parseId(parts[0]), parts[1]);
         } else {
             notFound(response);
         }
@@ -43,12 +50,53 @@ public class BookingServlet extends ApiServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String[] parts = pathParts(request);
-        if (parts.length == 1) {
+        Object body;
+        if (parts.length == 0) {
+            Sessions.requireRole(request, STAFF);
+            body = bookingService.searchAll(readFilter(request));
+        } else if (parts.length == 1 && parts[0].equals("my")) {
             UserDto user = Sessions.requireUser(request);
-            JsonResponse.write(response, HttpServletResponse.SC_OK,
-                    bookingService.get(parseId(parts[0]), user));
+            body = bookingService.searchMine(user, readFilter(request));
+        } else if (parts.length == 1) {
+            UserDto user = Sessions.requireUser(request);
+            body = bookingService.get(parseId(parts[0]), user);
         } else {
             notFound(response);
+            return;
         }
+        JsonResponse.write(response, HttpServletResponse.SC_OK, body);
+    }
+
+    private void changeStatus(HttpServletRequest request, HttpServletResponse response, long id, String action)
+            throws IOException {
+        switch (action) {
+            case "pay" -> {
+                UserDto user = Sessions.requireRole(request, CLIENT_ONLY);
+                JsonResponse.write(response, HttpServletResponse.SC_OK, bookingService.pay(id, user));
+            }
+            case "cancel" -> {
+                UserDto user = Sessions.requireUser(request);
+                JsonResponse.write(response, HttpServletResponse.SC_OK, bookingService.cancel(id, user));
+            }
+            case "complete" -> {
+                UserDto user = Sessions.requireRole(request, STAFF);
+                JsonResponse.write(response, HttpServletResponse.SC_OK, bookingService.complete(id, user));
+            }
+            default -> notFound(response);
+        }
+    }
+
+    private static BookingFilter readFilter(HttpServletRequest request) {
+        return new BookingFilter(
+                longParam(request, "userId"),
+                enumParam(request, "status", BookingStatus.class),
+                longParam(request, "hallId"),
+                dateParam(request, "from"),
+                dateParam(request, "to"),
+                param(request, "q"),
+                enumParam(request, "sort", BookingSort.class),
+                enumParam(request, "order", SortOrder.class),
+                intParam(request, "page", 1),
+                intParam(request, "size", 20));
     }
 }

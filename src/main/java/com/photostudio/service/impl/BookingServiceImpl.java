@@ -3,18 +3,26 @@ package com.photostudio.service.impl;
 import com.photostudio.dao.BookingDao;
 import com.photostudio.dao.EquipmentDao;
 import com.photostudio.dao.HallDao;
+import com.photostudio.dao.PaymentDao;
 import com.photostudio.dto.AvailabilityDto;
 import com.photostudio.dto.BookingDto;
+import com.photostudio.dto.BookingFilter;
 import com.photostudio.dto.BookingItemDto;
 import com.photostudio.dto.BookingRequest;
+import com.photostudio.dto.BookingSummaryDto;
 import com.photostudio.dto.ItemRequest;
+import com.photostudio.dto.PageResult;
+import com.photostudio.dto.PaymentDto;
 import com.photostudio.dto.QuoteDto;
 import com.photostudio.dto.UserDto;
 import com.photostudio.exception.BookingConflictException;
+import com.photostudio.exception.ConflictException;
 import com.photostudio.exception.EntityNotFoundException;
+import com.photostudio.exception.InvalidStatusTransitionException;
 import com.photostudio.exception.ValidationException;
 import com.photostudio.model.Booking;
 import com.photostudio.model.BookingItem;
+import com.photostudio.model.BookingRow;
 import com.photostudio.model.BookingStatus;
 import com.photostudio.model.Equipment;
 import com.photostudio.model.Hall;
@@ -35,23 +43,31 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Logger;
 
 public class BookingServiceImpl implements BookingService {
 
+    private static final Logger LOG = Logger.getLogger(BookingServiceImpl.class.getName());
+
     private static final int MAX_ITEM_QUANTITY = 100;
     private static final int MAX_AVAILABILITY_DAYS = 62;
+    private static final int MAX_PAGE_SIZE = 100;
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    private static final BigDecimal MIN_PAYMENT = new BigDecimal("0.01");
+    private static final String STATUS_CHANGED = "Статус брони уже изменился, обновите страницу";
 
     private final BookingDao bookingDao;
     private final HallDao hallDao;
     private final EquipmentDao equipmentDao;
+    private final PaymentDao paymentDao;
     private final BookingSettings settings;
 
     public BookingServiceImpl(BookingDao bookingDao, HallDao hallDao, EquipmentDao equipmentDao,
-                              BookingSettings settings) {
+                              PaymentDao paymentDao, BookingSettings settings) {
         this.bookingDao = bookingDao;
         this.hallDao = hallDao;
         this.equipmentDao = equipmentDao;
+        this.paymentDao = paymentDao;
         this.settings = settings;
     }
 
@@ -80,19 +96,13 @@ public class BookingServiceImpl implements BookingService {
                 .map(line -> new BookingItem(line.equipment().id(), line.quantity()))
                 .toList();
         Booking saved = bookingDao.create(booking, items);
+        LOG.info("Создана бронь id=" + saved.id() + " пользователем id=" + actor.id());
         return toDto(saved, p.hall().name());
     }
 
     @Override
     public BookingDto get(long id, UserDto actor) {
-        Booking booking = bookingDao.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Бронь", id));
-        // Клиент видит только свои брони; чужая выглядит как несуществующая
-        if (actor.role() == Role.CLIENT && booking.userId() != actor.id()) {
-            throw new EntityNotFoundException("Бронь", id);
-        }
-        String hallName = hallDao.findById(booking.hallId()).map(Hall::name).orElse("—");
-        return toDto(booking, hallName);
+        return toDto(loadVisible(id, actor));
     }
 
     @Override
@@ -109,6 +119,102 @@ public class BookingServiceImpl implements BookingService {
         }
         List<TimeSlot> busy = bookingDao.findBusySlots(hallId, from.atStartOfDay(), to.plusDays(1).atStartOfDay());
         return new AvailabilityDto(settings.workStart().toString(), settings.workEnd().toString(), busy);
+    }
+
+    @Override
+    public BookingDto pay(long id, UserDto actor) {
+        Booking booking = loadVisible(id, actor);
+        requireTransition(booking, BookingStatus.CONFIRMED);
+        if (!booking.startTime().isAfter(LocalDateTime.now())) {
+            throw new InvalidStatusTransitionException("Время брони уже наступило, оплатить её нельзя");
+        }
+        // Статус и платёж меняются в одной транзакции; false означает, что бронь успели изменить
+        if (!bookingDao.confirmWithPayment(id, booking.prepaymentAmount())) {
+            throw new ConflictException(STATUS_CHANGED);
+        }
+        LOG.info("Бронь id=" + id + " оплачена, сумма " + booking.prepaymentAmount());
+        return reload(id);
+    }
+
+    @Override
+    public BookingDto cancel(long id, UserDto actor) {
+        Booking booking = loadVisible(id, actor);
+        requireTransition(booking, BookingStatus.CANCELLED);
+        if (booking.status() == BookingStatus.CONFIRMED && !booking.startTime().isAfter(LocalDateTime.now())) {
+            throw new InvalidStatusTransitionException("Подтверждённую бронь можно отменить только до её начала");
+        }
+        return changeStatus(booking, BookingStatus.CANCELLED);
+    }
+
+    @Override
+    public BookingDto complete(long id, UserDto actor) {
+        Booking booking = loadVisible(id, actor);
+        requireTransition(booking, BookingStatus.COMPLETED);
+        if (booking.startTime().isAfter(LocalDateTime.now())) {
+            throw new InvalidStatusTransitionException("Завершить можно только уже начавшуюся бронь");
+        }
+        return changeStatus(booking, BookingStatus.COMPLETED);
+    }
+
+    @Override
+    public PageResult<BookingSummaryDto> searchMine(UserDto actor, BookingFilter filter) {
+        return search(filter.withUserId(actor.id()));
+    }
+
+    @Override
+    public PageResult<BookingSummaryDto> searchAll(BookingFilter filter) {
+        return search(filter);
+    }
+
+    private PageResult<BookingSummaryDto> search(BookingFilter filter) {
+        validateFilter(filter);
+        List<BookingSummaryDto> items = bookingDao.search(filter).stream()
+                .map(BookingServiceImpl::toSummary)
+                .toList();
+        return new PageResult<>(items, bookingDao.count(filter), filter.page(), filter.size());
+    }
+
+    private static void validateFilter(BookingFilter filter) {
+        if (filter.size() > MAX_PAGE_SIZE) {
+            throw new ValidationException("Размер страницы не может быть больше " + MAX_PAGE_SIZE);
+        }
+        if (filter.query() != null && filter.query().length() > 100) {
+            throw new ValidationException("Строка поиска слишком длинная");
+        }
+        if (filter.from() != null && filter.to() != null && filter.to().isBefore(filter.from())) {
+            throw new ValidationException("Дата «по» не может быть раньше даты «с»");
+        }
+    }
+
+    /** Находит бронь; клиенту чужая бронь «не видна» и выглядит как несуществующая. */
+    private Booking loadVisible(long id, UserDto actor) {
+        Booking booking = bookingDao.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Бронь", id));
+        if (actor.role() == Role.CLIENT && booking.userId() != actor.id()) {
+            throw new EntityNotFoundException("Бронь", id);
+        }
+        return booking;
+    }
+
+    private static void requireTransition(Booking booking, BookingStatus next) {
+        if (!booking.status().canTransitionTo(next)) {
+            throw new InvalidStatusTransitionException("Бронь в статусе «" + booking.status().label()
+                    + "» не может стать «" + next.label() + "»");
+        }
+    }
+
+    private BookingDto changeStatus(Booking booking, BookingStatus next) {
+        if (!bookingDao.updateStatus(booking.id(), booking.status(), next)) {
+            throw new ConflictException(STATUS_CHANGED);
+        }
+        LOG.info("Бронь id=" + booking.id() + ": " + booking.status() + " → " + next);
+        return reload(booking.id());
+    }
+
+    private BookingDto reload(long id) {
+        Booking updated = bookingDao.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Бронь", id));
+        return toDto(updated);
     }
 
     private Prepared prepare(BookingRequest request) {
@@ -136,8 +242,10 @@ public class BookingServiceImpl implements BookingService {
                         .multiply(hoursValue))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal total = hallCost.add(equipmentCost);
+        // Предоплата не может быть нулевой: платёж в БД должен быть строго положительным
         BigDecimal prepayment = total.multiply(BigDecimal.valueOf(settings.prepaymentPercent()))
-                .divide(HUNDRED, 2, RoundingMode.HALF_UP);
+                .divide(HUNDRED, 2, RoundingMode.HALF_UP)
+                .max(MIN_PAYMENT);
         return new Prepared(hall, start, end, hours, lines, hallCost, equipmentCost, total, prepayment);
     }
 
@@ -203,13 +311,28 @@ public class BookingServiceImpl implements BookingService {
         return lines;
     }
 
+    private BookingDto toDto(Booking booking) {
+        String hallName = hallDao.findById(booking.hallId()).map(Hall::name).orElse("—");
+        return toDto(booking, hallName);
+    }
+
     private BookingDto toDto(Booking booking, String hallName) {
         List<BookingItemDto> items = bookingDao.findItems(booking.id()).stream()
                 .map(item -> new BookingItemDto(item.equipmentId(), item.equipmentName(),
                         item.pricePerHour(), item.quantity()))
                 .toList();
+        List<PaymentDto> payments = paymentDao.findByBookingId(booking.id()).stream()
+                .map(payment -> new PaymentDto(payment.id(), payment.amount(), payment.paidAt()))
+                .toList();
         return new BookingDto(booking.id(), booking.userId(), booking.hallId(), hallName,
                 booking.startTime(), booking.endTime(), booking.status(), booking.totalPrice(),
-                booking.prepaymentAmount(), booking.createdAt(), items);
+                booking.prepaymentAmount(), booking.createdAt(), items, payments);
+    }
+
+    private static BookingSummaryDto toSummary(BookingRow row) {
+        Booking b = row.booking();
+        return new BookingSummaryDto(b.id(), b.userId(), row.clientName(), row.clientEmail(),
+                b.hallId(), row.hallName(), b.startTime(), b.endTime(), b.status(),
+                b.totalPrice(), b.prepaymentAmount(), b.createdAt());
     }
 }
