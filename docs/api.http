@@ -364,3 +364,66 @@ POST http://localhost:8080/api/bookings/{{bookingIdC}}/cancel
 
 ###
 POST http://localhost:8080/api/bookings/{{bookingIdC}}/complete
+
+### R1. Без входа (401)
+GET http://localhost:8080/api/reports/revenue
+
+### R2. Клиент не видит отчёты (403)
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{"email": "client@photostudio.local", "password": "Client123!"}
+
+###
+GET http://localhost:8080/api/reports/revenue?year=2026
+
+### R3. Клиент скачивает чек своей брони (id=1), чужой (id=4) не видит (404)
+GET http://localhost:8080/api/bookings/1/receipt
+
+###
+GET http://localhost:8080/api/bookings/4/receipt
+
+### R4. Вход менеджером
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{"email": "manager@photostudio.local", "password": "Manager123!"}
+
+### R5. Выручка по залам и месяцам за 2026 (JSON)
+GET http://localhost:8080/api/reports/revenue?year=2026
+
+### R6. То же в CSV
+GET http://localhost:8080/api/reports/revenue?year=2026&format=csv
+
+### R7. Загрузка залов за декабрь 2026
+GET http://localhost:8080/api/reports/utilization?from=2026-12-01&to=2026-12-31
+
+### R8. Топ-5 оборудования за 2026 год (период по умолчанию)
+GET http://localhost:8080/api/reports/top-equipment?limit=5
+
+### R9. Клиенты с двумя и более бронями
+GET http://localhost:8080/api/reports/top-clients?minBookings=2
+
+### R10. Все клиенты (минимум 1 бронь)
+GET http://localhost:8080/api/reports/top-clients
+
+### R11. Чек чужой брони с оборудованием, менеджер видит (CSV)
+GET http://localhost:8080/api/bookings/4/receipt
+
+### R12. Ошибки (400)
+GET http://localhost:8080/api/reports/revenue?year=1999
+
+###
+GET http://localhost:8080/api/reports/utilization?from=2026-12-31&to=2026-12-01
+
+###
+GET http://localhost:8080/api/reports/utilization?from=2026-12-01
+
+###
+GET http://localhost:8080/api/reports/top-clients?minBookings=0
+
+###
+GET http://localhost:8080/api/reports/revenue?format=xml
+
+### R13. Неизвестный отчёт (404)
+GET http://localhost:8080/api/reports/unknown
