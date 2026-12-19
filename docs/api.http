@@ -231,3 +231,136 @@ POST http://localhost:8080/api/equipment
 Content-Type: application/json
 
 {"locationId": 1, "name": "Отражатель", "pricePerHour": 50, "totalQuantity": 5}
+
+### L1. Вход клиентом
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{"email": "new.user@mail.com", "password": "Passw0rd1"}
+
+### L2. Создать бронь A: зал 3, 2 часа, 2 софтбокса (запоминаем id)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{"hallId": 3, "start": "2027-02-10T10:00", "end": "2027-02-10T12:00",
+  "items": [{"equipmentId": 2, "quantity": 2}]}
+
+> {%
+    client.global.set("bookingId", response.body.id);
+%}
+
+### L3. Оплата: статус CONFIRMED, один платёж (1020.00 = 30% от 3400.00)
+POST http://localhost:8080/api/bookings/{{bookingId}}/pay
+
+### L4. Повторная оплата (409)
+POST http://localhost:8080/api/bookings/{{bookingId}}/pay
+
+### L5. Отмена подтверждённой брони до начала (200, CANCELLED)
+POST http://localhost:8080/api/bookings/{{bookingId}}/cancel
+
+### L6. Оплата отменённой (409) и повторная отмена (409)
+POST http://localhost:8080/api/bookings/{{bookingId}}/pay
+
+###
+POST http://localhost:8080/api/bookings/{{bookingId}}/cancel
+
+### L7. Слот освободился: занятых интервалов в зале 3 быть не должно
+GET http://localhost:8080/api/halls/3/availability?from=2027-02-10&to=2027-02-10
+
+### L8. Новая бронь B на то же время (201, запоминаем id)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{"hallId": 3, "start": "2027-02-10T10:00", "end": "2027-02-10T12:00"}
+
+> {%
+    client.global.set("bookingIdB", response.body.id);
+%}
+
+### L9. Мои брони, ожидающие оплаты, по возрастанию даты
+GET http://localhost:8080/api/bookings/my?status=PENDING_PAYMENT&sort=start&order=asc&page=1&size=10
+
+### L10. Мои брони за период с поиском по залу
+GET http://localhost:8080/api/bookings/my?from=2027-02-01&to=2027-02-28&q=гостиная
+
+### L11. Клиент пытается завершить (403) и открыть общий список (403)
+POST http://localhost:8080/api/bookings/{{bookingIdB}}/complete
+
+###
+GET http://localhost:8080/api/bookings
+
+### L12. Вход менеджером, общий список с фильтрами
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{"email": "manager@photostudio.local", "password": "Manager123!"}
+
+###
+GET http://localhost:8080/api/bookings?page=1&size=5
+
+###
+GET http://localhost:8080/api/bookings?q=Иван&status=CANCELLED&sort=created&order=desc
+
+### L13. Менеджер не оплачивает за клиента (403)
+POST http://localhost:8080/api/bookings/{{bookingIdB}}/pay
+
+### L14. Завершить неоплаченную будущую бронь (409)
+POST http://localhost:8080/api/bookings/{{bookingIdB}}/complete
+
+### L15. Менеджер отменяет чужую бронь (200)
+POST http://localhost:8080/api/bookings/{{bookingIdB}}/cancel
+
+### L16. Посторонний клиент не видит чужую бронь (404)
+POST http://localhost:8080/api/auth/register
+Content-Type: application/json
+
+{"email": "stranger@mail.com", "fullName": "Посторонний", "password": "Passw0rd1"}
+
+###
+GET http://localhost:8080/api/bookings/{{bookingId}}
+
+### L17. Некорректные фильтры (400 каждый)
+GET http://localhost:8080/api/bookings/my?status=ABC
+
+###
+GET http://localhost:8080/api/bookings/my?size=500
+
+###
+GET http://localhost:8080/api/bookings/my?from=2027-03-01&to=2027-02-01
+
+### C1. Вход клиентом, бронь C, оплата
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{"email": "new.user@mail.com", "password": "Passw0rd1"}
+
+###
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{"hallId": 4, "start": "2027-02-11T14:00", "end": "2027-02-11T16:00"}
+
+> {%
+    client.global.set("bookingIdC", response.body.id);
+%}
+
+###
+POST http://localhost:8080/api/bookings/{{bookingIdC}}/pay
+
+### C2. Клиент пытается отменить начавшуюся подтверждённую бронь (409)
+POST http://localhost:8080/api/bookings/{{bookingIdC}}/cancel
+
+### C3. Менеджер завершает бронь (200, COMPLETED)
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{"email": "manager@photostudio.local", "password": "Manager123!"}
+
+###
+POST http://localhost:8080/api/bookings/{{bookingIdC}}/complete
+
+### C4. Завершённую нельзя ни отменить, ни завершить повторно (409)
+POST http://localhost:8080/api/bookings/{{bookingIdC}}/cancel
+
+###
+POST http://localhost:8080/api/bookings/{{bookingIdC}}/complete
