@@ -1,4 +1,4 @@
-import {api} from '../api.js';
+import {api, download} from '../api.js';
 import {el, fmtDateTime, fmtInterval, money, statusBadge, toast} from '../dom.js';
 import {session} from '../session.js';
 
@@ -45,7 +45,15 @@ export async function bookingView([id]) {
         if (STAFF_ROLES.includes(user.role) && booking.status === 'CONFIRMED' && started) {
             buttons.push(actionButton('Отметить завершённой', 'btn-primary', 'complete', 'Бронь завершена'));
         }
-        buttons.push(el('a', {class: 'btn', href: `api/bookings/${booking.id}/receipt`}, 'Скачать чек (CSV)'));
+        const receipt = el('button', {class: 'btn', type: 'button'}, 'Скачать чек (CSV)');
+        receipt.addEventListener('click', async () => {
+            try {
+                await download(`api/bookings/${booking.id}/receipt`);
+            } catch (e) {
+                toast(e.message, 'error');
+            }
+        });
+        buttons.push(receipt);
         return el('div', {class: 'actions'}, buttons);
     }
 

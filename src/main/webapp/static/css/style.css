@@ -53,11 +53,11 @@ h3 { font-size: 1.05rem; margin: 0 0 8px; }
 .form { display: flex; flex-direction: column; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field-label { font-size: 0.85rem; color: var(--muted); }
-input, select {
+input, select, textarea {
     font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
     background: #fff; color: var(--text); min-width: 0;
 }
-input:focus, select:focus { outline: 2px solid #c7c9ff; border-color: var(--primary); }
+input:focus, select:focus, textarea:focus { outline: 2px solid #c7c9ff; border-color: var(--primary); }
 .filters, .toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
 
 /* Кнопки */
@@ -137,3 +137,14 @@ input:focus, select:focus { outline: 2px solid #c7c9ff; border-color: var(--prim
     .topbar { padding: 10px 12px; }
     .details { grid-template-columns: 1fr; }
 }
+
+/* Персонал и администратор */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+.tab { font: inherit; padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; background: #fff; cursor: pointer; }
+.tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.toolbar-line { margin-bottom: 12px; }
+.row-actions { white-space: nowrap; text-align: right; }
+.row-actions .btn { margin-left: 4px; }
+.check { display: flex; align-items: center; gap: 6px; }
+.total-row td { font-weight: 700; border-top: 2px solid var(--text); }
+textarea { width: 100%; resize: vertical; }
