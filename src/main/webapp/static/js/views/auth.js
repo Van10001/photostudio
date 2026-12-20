@@ -49,7 +49,7 @@ export async function registerView() {
     }
     const email = el('input', {type: 'email', required: true, autocomplete: 'username', maxlength: 100});
     const fullName = el('input', {type: 'text', required: true, autocomplete: 'name', maxlength: 100});
-    const phone = el('input', {type: 'tel', autocomplete: 'tel', maxlength: 20, placeholder: '+7 900 123-45-67'});
+    const phone = el('input', {type: 'tel', autocomplete: 'tel', maxlength: 20, placeholder: '+375 29 123-45-67'});
     const password = el('input', {type: 'password', required: true, autocomplete: 'new-password', minlength: 8, maxlength: 100});
     const error = el('div', {class: 'alert alert-error', hidden: true});
     const submit = el('button', {class: 'btn btn-primary', type: 'submit'}, 'Зарегистрироваться');

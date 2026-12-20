@@ -16,7 +16,7 @@ export async function catalogView() {
         el('option', {value: ''}, 'Все локации'),
         locations.map((item) => el('option', {value: item.id, selected: String(filters.locationId) === String(item.id)}, item.name)));
     const capacity = el('input', {type: 'number', min: 1, placeholder: 'Не менее, чел.', value: filters.minCapacity});
-    const price = el('input', {type: 'number', min: 0, step: 100, placeholder: 'Не дороже, ₽/ч', value: filters.maxPrice});
+    const price = el('input', {type: 'number', min: 0, step: 1, placeholder: 'Не дороже, руб./ч', value: filters.maxPrice});
     const sort = el('select', {},
         [['name', 'По названию'], ['price', 'По цене'], ['capacity', 'По вместимости']]
             .map(([value, label]) => el('option', {value, selected: filters.sort === value}, label)));

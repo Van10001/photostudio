@@ -44,8 +44,22 @@ export function pad(number) {
     return String(number).padStart(2, '0');
 }
 
+const AMOUNT_FORMAT = new Intl.NumberFormat('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+/** Число с двумя знаками после запятой: 1200 → «1 200,00». */
+export function amount(value) {
+    return AMOUNT_FORMAT.format(Number(value));
+}
+
+/** Сумма в белорусских рублях: 1200 → «1 200,00 руб.» */
 export function money(value) {
-    return new Intl.NumberFormat('ru-RU', {style: 'currency', currency: 'RUB'}).format(Number(value));
+    return `${amount(value)}\u00A0руб.`;
+}
+
+/** +375291234567 → «+375 29 123-45-67»; всё остальное возвращается как есть. */
+export function fmtPhone(phone) {
+    const match = /^\+375(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(phone ?? '');
+    return match ? `+375 ${match[1]} ${match[2]}-${match[3]}-${match[4]}` : (phone ?? '');
 }
 
 /** "2027-01-12" или "2027-01-12T10:00" → "12.01.2027" */
