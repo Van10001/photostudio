@@ -14,7 +14,7 @@ GET http://localhost:8080/api/halls/1
 POST http://localhost:8080/api/locations
 Content-Type: application/json
 
-{"name": "Студия «Тест»", "address": "ул. Тестовая, 1", "phone": "+7 900 123-45-67"}
+{"name": "Студия «Тест»", "address": "ул. Тестовая, 1", "phone": "+375 29 123-45-67"}
 
 ### Создать зал
 POST http://localhost:8080/api/halls
@@ -105,7 +105,7 @@ Content-Type: application/json
 POST http://localhost:8080/api/auth/register
 Content-Type: application/json
 
-{"email": "New.User1@Mail.com", "fullName": "Новый Клиент1", "phone": "+33612345678", "password": "Passw0rd1"}
+{"email": "New.User1@Mail.com", "fullName": "Новый Клиент1", "phone": "+375 33 765-43-21", "password": "Passw0rd1"}
 
 ### 13. Повторная регистрация (409)
 POST http://localhost:8080/api/auth/register

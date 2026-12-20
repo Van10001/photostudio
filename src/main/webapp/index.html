@@ -14,6 +14,20 @@
 </header>
 <main id="view" class="container"></main>
 <div id="toasts" class="toasts" aria-live="polite"></div>
+<script>
+    // Если основной скрипт не загрузился (нет файла, старая версия), показываем причину вместо пустой страницы
+    window.addEventListener('error', function (event) {
+        var view = document.getElementById('view');
+        if (!view || view.children.length > 0) {
+            return;
+        }
+        var source = event.target && event.target.src ? event.target.src : '';
+        view.textContent = source
+            ? 'Не загрузился файл: ' + source + '. Проверьте, что он есть на сервере, и обновите страницу (Ctrl+F5).'
+            : 'Ошибка загрузки приложения: ' + event.message + '. Подробности в консоли браузера (F12).';
+        view.style.color = '#991b1b';
+    }, true);
+</script>
 <script type="module" src="static/js/app.js"></script>
 </body>
 </html>
