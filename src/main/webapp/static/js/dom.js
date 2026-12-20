@@ -18,7 +18,7 @@ export function el(tag, attrs = {}, ...children) {
             node.setAttribute(key, value);
         }
     }
-    for (const child of children.flat()) {
+    for (const child of children.flat(Infinity)) {
         if (child === null || child === undefined || child === false) {
             continue;
         }

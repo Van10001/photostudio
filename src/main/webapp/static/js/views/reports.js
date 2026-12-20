@@ -112,7 +112,7 @@ function renderRow(table, row) {
 function renderTable(table) {
     const header = [
         el('h2', {}, table.title),
-        table.preamble.map((row) => el('p', {class: 'muted'}, `${row[0]}: ${row.slice(1).join(' ')}`)),
+        ...table.preamble.map((row) => el('p', {class: 'muted'}, `${row[0]}: ${row.slice(1).join(' ')}`)),
     ];
     if (table.rows.length === 0) {
         return el('div', {class: 'card'}, header, el('p', {}, 'Нет данных за выбранный период.'));
