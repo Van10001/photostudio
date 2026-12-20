@@ -60,3 +60,33 @@ export function query(params) {
     const text = search.toString();
     return text ? '?' + text : '';
 }
+
+/** Скачивает файл (например, CSV) через fetch, чтобы ошибки сервера показывались в интерфейсе. */
+export async function download(url) {
+    let response;
+    try {
+        response = await fetch(url, {credentials: 'same-origin'});
+    } catch (e) {
+        throw new ApiError(0, 'NETWORK', 'Нет связи с сервером. Проверьте, что приложение запущено.');
+    }
+    if (!response.ok) {
+        let data = null;
+        try {
+            data = await response.json();
+        } catch (e) {
+            data = null;
+        }
+        throw new ApiError(response.status, data?.error ?? 'ERROR',
+            data?.message ?? 'Ошибка сервера (' + response.status + ')');
+    }
+    const blob = await response.blob();
+    const disposition = response.headers.get('Content-Disposition') || '';
+    const match = disposition.match(/filename="?([^";]+)"?/);
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = match ? match[1] : 'file.csv';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(link.href);
+}
