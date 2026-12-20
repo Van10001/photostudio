@@ -2,10 +2,18 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Фотостудия</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Фотостудия: аренда залов</title>
+    <link rel="stylesheet" href="static/css/style.css">
 </head>
 <body>
-<h1>Автоматизация фотостудии</h1>
-<p><a href="api/health">Проверка сервера</a></p>
+<header class="topbar">
+    <a class="brand" href="#/">Фотостудия</a>
+    <nav id="nav" class="nav"></nav>
+    <div id="user-box" class="user-box"></div>
+</header>
+<main id="view" class="container"></main>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script type="module" src="static/js/app.js"></script>
 </body>
 </html>
